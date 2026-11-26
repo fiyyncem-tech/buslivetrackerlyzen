@@ -1,0 +1,452 @@
+
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080e19">
+<title>LYZEN | Rapid Transit Live</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#080e19;color:#edf5ff;font-family:Arial,sans-serif}
+header{padding:19px;background:#101a28;border-bottom:1px solid #263d56;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:27px;font-weight:900;letter-spacing:3px}
+.logo span{color:#26baff}
+.sub{font-size:10px;color:#8096ad;letter-spacing:2px;margin-top:5px}
+.live{font-size:10px;color:#4ce6a1}
+.container{padding:15px;max-width:1100px;margin:auto}
+h2{font-size:16px;margin-bottom:12px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:18px}
+.stat{background:#111d2b;border:1px solid #263e58;padding:14px;border-radius:13px}
+.stat small{color:#8198b0;font-size:10px}
+.stat strong{display:block;font-size:23px;margin-top:7px;color:#48c9ff}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+input,select{background:#111d2b;color:white;border:1px solid #304860;border-radius:10px;padding:13px;width:100%;outline:none;font-size:13px}
+input:focus,select:focus{border-color:#28baff}
+
+/* ORIGINAL LIGHT MAP */
+#map{
+ height:490px;
+ width:100%;
+ border-radius:17px;
+ border:1px solid #263e58;
+ margin-top:13px;
+ overflow:hidden;
+ box-shadow:0 0 25px #087bca20;
+ background:#e8edf2;
+}
+
+.panel{background:#111d2b;border:1px solid #263e58;border-radius:14px;padding:15px;margin-top:15px}
+.bus{background:#172638;padding:13px;border-radius:11px;margin-top:9px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.bus small{color:#91a8bf;font-size:11px}
+.bus strong{font-size:14px}
+button{background:linear-gradient(120deg,#087cdb,#00aaff);color:white;border:0;border-radius:9px;padding:11px 15px;font-weight:bold;cursor:pointer}
+button:active{opacity:.7}
+.muted{color:#8ca2b9;font-size:11px;line-height:1.7}
+#status{font-size:11px;color:#51caff;margin-top:12px}
+
+/* NEON BUS MARKER */
+.bus-marker{
+ position:relative;
+ width:42px;height:42px;
+ display:flex;align-items:center;justify-content:center
+}
+.bus-symbol{
+ width:35px;height:35px;
+ border-radius:12px;
+ background:linear-gradient(145deg,#087cdb,#00c8ff);
+ border:2px solid #fff;
+ display:flex;align-items:center;justify-content:center;
+ font-size:19px;z-index:2;
+ box-shadow:0 0 12px #00aaff,0 0 25px #008cff66
+}
+.bus-pulse{
+ position:absolute;width:42px;height:42px;
+ border:2px solid #00bfff;border-radius:50%;
+ animation:pulse 2s infinite
+}
+@keyframes pulse{
+ 0%{transform:scale(.7);opacity:1}
+ 100%{transform:scale(1.8);opacity:0}
+}
+.lyzen-marker{background:transparent;border:0}
+
+/* MAP CONTROLS */
+.leaflet-control-zoom a{
+ background:#fff!important;
+ color:#167fce!important;
+ border-color:#ccd5df!important
+}
+.leaflet-popup-content-wrapper{
+ border-radius:10px
+}
+.footer{text-align:center;color:#70869d;font-size:10px;padding:25px 10px;line-height:1.8}
+
+@media(max-width:480px){
+ #map{height:420px}
+ .stat strong{font-size:19px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+ <div>
+  <div class="logo">LY<span>ZEN.</span></div>
+  <div class="sub">RAPID TRANSIT LIVE</div>
+ </div>
+ <div class="live">● LIVE TRACKING</div>
+</header>
+
+<div class="container">
+
+<h2>Dashboard</h2>
+
+<div class="stats">
+ <div class="stat"><small>JUMLAH BAS</small><strong id="total">0</strong></div>
+ <div class="stat"><small>RAPID KL + FEEDER</small><strong id="kl">0</strong></div>
+ <div class="stat"><small>RAPID PENANG</small><strong id="penang">0</strong></div>
+</div>
+
+<h2>Carian bas</h2>
+
+<div class="controls">
+ <input id="search" placeholder="Cari nombor laluan / bas...">
+ <select id="category">
+  <option value="all">Semua perkhidmatan</option>
+  <option value="rapid-bus-kl">Rapid KL</option>
+  <option value="rapid-bus-mrtfeeder">MRT Feeder</option>
+  <option value="rapid-bus-penang">Rapid Penang</option>
+ </select>
+</div>
+
+<div id="map"></div>
+<div id="status">Menghubungkan kepada sumber data...</div>
+
+<div class="panel">
+ <h2>Bas yang dikesan</h2>
+ <p class="muted">Pilih bas untuk melihat lokasi GPS.</p>
+ <div id="busList"></div>
+</div>
+
+<div class="panel">
+ <h2>Maklumat perjalanan</h2>
+ <div id="details" class="muted">Pilih bas pada peta atau senarai.</div>
+</div>
+
+<div class="panel">
+ <h2>ETA / Ketibaan</h2>
+ <p class="muted">
+ ETA tidak tersedia secara langsung dalam feed GPS.
+ Masa ketibaan perlu dikira menggunakan jadual dan data hentian.
+ LYZEN tidak memaparkan anggaran palsu.
+ </p>
+</div>
+
+</div>
+
+<div class="footer">
+ <strong>LYZEN.</strong> — RAPID TRANSIT LIVE<br>
+ Website Owner: LYZEN<br>
+ GPS Data: Malaysia Open Data / Prasarana<br>
+ Map: © OpenStreetMap contributors<br>
+ Data GPS tertakluk kepada ketersediaan sumber rasmi.
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// LYZEN CONFIGURATION
+
+const API="https://api.data.gov.my/gtfs-realtime/vehicle-position/prasarana?category=";
+
+const SERVICES=[
+ {id:"rapid-bus-kl",name:"Rapid KL"},
+ {id:"rapid-bus-mrtfeeder",name:"MRT Feeder"},
+ {id:"rapid-bus-penang",name:"Rapid Penang"}
+];
+
+let buses=[];
+let markers={};
+let loading=false;
+
+// MAP - ORIGINAL OPENSTREETMAP
+
+const map=L.map("map").setView([3.1500,101.5760],13);
+
+L.tileLayer(
+ "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+ {
+  attribution:'&copy; OpenStreetMap contributors',
+  maxZoom:19
+ }
+).addTo(map);
+
+const markerLayer=L.layerGroup().addTo(map);
+
+// PROTOBUF DECODER
+
+function readVarint(bytes,state){
+ let result=0,shift=0;
+ while(state.pos<bytes.length){
+  const b=bytes[state.pos++];
+  result+=(b&127)*Math.pow(2,shift);
+  if(!(b&128))return result;
+  shift+=7;
+  if(shift>49)break;
+ }
+ return result;
+}
+
+function readFields(bytes){
+ const fields=[],state={pos:0};
+ while(state.pos<bytes.length){
+  const key=readVarint(bytes,state);
+  const field=Math.floor(key/8);
+  const wire=key%8;
+  if(!field)break;
+  let value;
+  if(wire===0)value=readVarint(bytes,state);
+  else if(wire===1){
+   value=bytes.slice(state.pos,state.pos+8);
+   state.pos+=8;
+  }
+  else if(wire===2){
+   const length=readVarint(bytes,state);
+   value=bytes.slice(state.pos,state.pos+length);
+   state.pos+=length;
+  }
+  else if(wire===5){
+   value=bytes.slice(state.pos,state.pos+4);
+   state.pos+=4;
+  }
+  else break;
+  if(state.pos>bytes.length)break;
+  fields.push({field,wire,value});
+ }
+ return fields;
+}
+
+function getField(fields,id){
+ return fields.find(x=>x.field===id);
+}
+
+function getFloat(bytes){
+ return new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getFloat32(0,true);
+}
+
+function getString(bytes){
+ return new TextDecoder().decode(bytes);
+}
+
+function decodeVehicle(data,service){
+ const entity=readFields(data);
+ const vehicleField=getField(entity,4);
+ if(!vehicleField)return null;
+
+ const vehicle=readFields(vehicleField.value);
+ const positionField=getField(vehicle,3);
+ if(!positionField)return null;
+
+ const position=readFields(positionField.value);
+ const latField=getField(position,1);
+ const lonField=getField(position,2);
+ if(!latField||!lonField)return null;
+
+ const lat=getFloat(latField.value);
+ const lon=getFloat(lonField.value);
+
+ if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
+
+ const descriptorField=getField(vehicle,2);
+ const descriptor=descriptorField?readFields(descriptorField.value):[];
+
+ const idField=getField(descriptor,1);
+ const labelField=getField(descriptor,2);
+
+ const tripField=getField(vehicle,1);
+ const trip=tripField?readFields(tripField.value):[];
+
+ const routeField=getField(trip,5);
+ const tripIdField=getField(trip,1);
+ const timestampField=getField(vehicle,7);
+
+ return {
+  id:idField?getString(idField.value):"Unknown",
+  label:labelField?getString(labelField.value):"Bus",
+  route:routeField?getString(routeField.value):"Unknown",
+  trip:tripIdField?getString(tripIdField.value):"",
+  lat,lon,
+  service:service.id,
+  serviceName:service.name,
+  timestamp:timestampField?timestampField.value:0
+ };
+}
+
+// FETCH LIVE DATA
+
+async function fetchService(service){
+ const response=await fetch(API+service.id,{cache:"no-store"});
+ if(!response.ok)throw new Error("HTTP "+response.status);
+
+ const buffer=await response.arrayBuffer();
+ const feed=readFields(new Uint8Array(buffer));
+ const entities=feed.filter(x=>x.field===2);
+
+ return entities.map(x=>decodeVehicle(x.value,service)).filter(Boolean);
+}
+
+async function refresh(){
+ if(loading)return;
+ loading=true;
+
+ const status=document.getElementById("status");
+ status.textContent="Mengambil data GPS...";
+
+ try{
+  const selected=document.getElementById("category").value;
+  const services=selected==="all"?SERVICES:SERVICES.filter(s=>s.id===selected);
+
+  const results=await Promise.allSettled(services.map(fetchService));
+  buses=[];
+
+  results.forEach(result=>{
+   if(result.status==="fulfilled")buses=buses.concat(result.value);
+  });
+
+  updateDashboard();
+  renderBuses();
+
+  const failed=results.filter(r=>r.status==="rejected").length;
+  status.textContent="● GPS UPDATED: "+new Date().toLocaleTimeString("ms-MY")+" | "+buses.length+" bas | "+failed+" feed gagal";
+
+ }catch(error){
+  console.error(error);
+  status.textContent="Gagal mengambil data. Cuba semula.";
+ }finally{
+  loading=false;
+ }
+}
+
+// DASHBOARD
+
+function updateDashboard(){
+ document.getElementById("total").textContent=buses.length;
+ document.getElementById("kl").textContent=
+  buses.filter(b=>b.service!=="rapid-bus-penang").length;
+ document.getElementById("penang").textContent=
+  buses.filter(b=>b.service==="rapid-bus-penang").length;
+}
+
+// BUS MARKERS
+
+function renderBuses(){
+ markerLayer.clearLayers();
+ markers={};
+
+ const query=document.getElementById("search").value.toLowerCase();
+
+ const visible=buses.filter(bus=>
+  bus.route.toLowerCase().includes(query)||
+  bus.id.toLowerCase().includes(query)||
+  bus.label.toLowerCase().includes(query)
+ );
+
+ visible.forEach(bus=>{
+  const icon=L.divIcon({
+   className:"lyzen-marker",
+   html:`
+    <div class="bus-marker">
+     <div class="bus-pulse"></div>
+     <div class="bus-symbol">🚌</div>
+    </div>`,
+   iconSize:[42,42],
+   iconAnchor:[21,21]
+  });
+
+  const marker=L.marker([bus.lat,bus.lon],{icon});
+
+  marker.bindPopup(`
+   <strong>${escapeHTML(bus.serviceName)}</strong><br>
+   Laluan: ${escapeHTML(bus.route)}<br>
+   ID: ${escapeHTML(bus.id)}<br>
+   GPS: ${bus.lat.toFixed(5)}, ${bus.lon.toFixed(5)}
+  `);
+
+  marker.on("click",()=>showDetails(bus));
+  marker.addTo(markerLayer);
+
+  markers[bus.id+"-"+bus.service]=marker;
+ });
+
+ const list=document.getElementById("busList");
+
+ if(!visible.length){
+  list.innerHTML='<p class="muted" style="margin-top:14px">Tiada bas ditemui atau data belum tersedia.</p>';
+  return;
+ }
+
+ list.innerHTML=visible.slice(0,100).map(bus=>`
+  <div class="bus">
+   <div>
+    <strong>${escapeHTML(bus.route)}</strong><br>
+    <small>${escapeHTML(bus.serviceName)} · ${escapeHTML(bus.id)}</small>
+   </div>
+   <button onclick="focusBus('${escapeJS(bus.id)}','${escapeJS(bus.service)}')">TRACK</button>
+  </div>
+ `).join("");
+}
+
+// BUS DETAILS
+
+function showDetails(bus){
+ document.getElementById("details").innerHTML=`
+  <strong style="color:#42c8ff;font-size:17px">${escapeHTML(bus.serviceName)}</strong><br><br>
+  Laluan: ${escapeHTML(bus.route)}<br>
+  ID bas: ${escapeHTML(bus.id)}<br>
+  Label: ${escapeHTML(bus.label)}<br>
+  Trip ID: ${escapeHTML(bus.trip||"Tidak tersedia")}<br><br>
+  Latitude: ${bus.lat.toFixed(6)}<br>
+  Longitude: ${bus.lon.toFixed(6)}<br><br>
+  <span style="color:#4ce6a1">● GPS diterima daripada feed</span>
+ `;
+}
+
+function focusBus(id,service){
+ const bus=buses.find(b=>b.id===id&&b.service===service);
+ if(!bus)return;
+
+ map.setView([bus.lat,bus.lon],17);
+ const marker=markers[id+"-"+service];
+ if(marker)marker.openPopup();
+ showDetails(bus);
+}
+
+// HTML SECURITY
+
+function escapeHTML(value){
+ return String(value).replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ })[c]);
+}
+
+function escapeJS(value){
+ return String(value).replace(/\\/g,"\\\\").replace(/'/g,"\\'");
+}
+
+// EVENTS
+
+document.getElementById("search").addEventListener("input",renderBuses);
+document.getElementById("category").addEventListener("change",refresh);
+
+refresh();
+setInterval(refresh,30000);
+
+</script>
+</body>
+</html>
